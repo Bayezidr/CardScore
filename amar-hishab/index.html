@@ -556,6 +556,7 @@ function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show")
 renderAll();
 setTimeout(()=>{$("skeleton").style.display="none";$("app").style.display="block";movePill();bindTilt();},850);
 window.addEventListener("resize",movePill);
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
 </html>
