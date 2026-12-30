@@ -125,7 +125,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent)}
   <div style="display:flex;gap:10px;margin-top:14px">
     <button class="holdBtn" id="budgetBtn" style="margin-top:0;flex:1"><span>বাজেট</span></button>
     <button class="holdBtn" id="backupBtn" style="margin-top:0;flex:1"><span>ব্যাকআপ</span><div class="fill"></div></button>
-    <button class="holdBtn" id="installBtn" style="margin-top:0;flex:1"><span>ইন্সটল</span></button>
     <button class="holdBtn" id="restoreBtn" style="margin-top:0;flex:1"><span>রিস্টোর</span></button>
     <input type="file" id="restoreFile" accept=".json,application/json" style="display:none">
   </div>
@@ -249,7 +248,7 @@ function renderList(){
     const borrowed=items.filter(e=>e.type==="borrowed"&&!e.settled).reduce((a,e)=>a+e.amount-(e.paid||0),0);
     const spent=items.filter(e=>e.type==="expense").reduce((a,e)=>a+e.amount,0);
     head='<section class="card glass" data-person="'+esc(query)+'" style="cursor:pointer;padding:20px;background:linear-gradient(135deg,#202020,#3a2a26);color:#F8F7F4;border:0">'+
-    '<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-weight:700;font-size:17px">'+esc(query)+'</span><span style="color:#e8a48f;font-size:13px;font-weight:600">বিস্তারিত ›</span></div>'+
+    '<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-weight:700;font-size:17px">'+esc(query)+'</span><button data-popup="'+esc(query)+'" style="background:#C84B31;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer">পপ-আপ</button></div>'+
     '<div style="font-size:13px;opacity:.75;margin-top:10px">মোট বাকি</div>'+
     '<div style="font-size:36px;font-weight:800;letter-spacing:-.02em">'+money(borrowed+lent)+'</div>'+
     '<div style="font-size:13px;opacity:.85;margin-top:4px">'+(borrowed?'দেবো '+money(borrowed):"")+(borrowed&&lent?" · ":"")+(lent?'পাবো '+money(lent):"")+(spent?' · খরচ '+money(spent):"")+'</div></section>';
@@ -266,6 +265,7 @@ function renderList(){
   box.innerHTML=head+(items.length?items.map(itemHTML).join(""):'<div class="empty glass card">কিছু নেই।</div>');
   box.querySelectorAll("[data-menu]").forEach(b=>b.onclick=ev=>{ev.stopPropagation();openMenu(b);});
   box.querySelectorAll("[data-person]").forEach(el=>el.onclick=()=>showPerson(el.dataset.person));
+  box.querySelectorAll("[data-popup]").forEach(el=>el.onclick=ev=>{ev.stopPropagation();showPerson(el.dataset.popup);});
   bindTilt();
 }
 function openMenu(btn){
@@ -501,6 +501,8 @@ $("shareReceipt").onclick=async()=>{
 };
 let currentPerson="";
 function showPerson(name){
+  const exact=state.entries.find(e=>e.person===name);
+  if(!exact){const m=state.entries.find(e=>e.person&&e.person.toLowerCase().includes(String(name).toLowerCase()));if(m)name=m.person;}
   currentPerson=name;
   const items=state.entries.filter(e=>e.person===name&&!e.settled).sort((a,b)=>b.ts-a.ts);
   const lent=personTotal(name,"lent"),borrowed=personTotal(name,"borrowed");
@@ -546,12 +548,6 @@ $("askOk").onclick=()=>{
   $("askSheet").classList.remove("open");
   if(askCb)askCb(isNaN(v)?null:v);
   askCb=null;
-};
-let deferredInstall=null;
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;});
-$("installBtn").onclick=async()=>{
-  if(deferredInstall){deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;return;}
-  toast("Chrome মেনু ⋮ → Add to Home screen");
 };
 let toastT=null;
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),2200);}
