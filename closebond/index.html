@@ -243,7 +243,8 @@ async function verifyCode(r,code){
   try{const v=await decPayload(key,r.verifier);return v&&v.ok==="CLOSEBOND_OK"?key:null}catch(e){return null}
 }
 /* ---------- firebase REST sync ---------- */
-const dbBase=()=>S.dbUrl?S.dbUrl.replace(/\/+$/,""):"";
+const DEFAULT_DB="https://closebond-85595-default-rtdb.asia-southeast1.firebasedatabase.app";
+const dbBase=()=>(S.dbUrl||DEFAULT_DB).replace(/\/+$/,"");
 async function fbGet(path){const r=await fetch(dbBase()+path+".json");if(!r.ok)throw new Error("DB "+r.status);return r.json()}
 async function fbPut(path,data){const r=await fetch(dbBase()+path+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok)throw new Error("DB "+r.status)}
 async function fbPatch(path,data){const r=await fetch(dbBase()+path+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok)throw new Error("DB "+r.status)}
@@ -314,7 +315,7 @@ const online=m=>m&&Date.now()-(m.lastSeen||0)<25000;
 /* ---------- home render ---------- */
 function renderMode(){
   const on=!!dbBase();
-  $("#modeBar").innerHTML='<span class="dot'+(on?" on":"")+'"></span><div class="grow">'+(on?"Online sync connected":"Local mode — this phone only")+'<small>'+(on?esc(dbBase().replace("https://","")):"Connect Firebase in Settings for real multi-phone chat")+'</small></div><button class="btn ghost small" id="modeBtn">'+(on?"Settings":"Connect")+'</button>';
+  $("#modeBar").innerHTML='<span class="dot on"></span><div class="grow">Connected: CloseBond cloud<small>'+esc(dbBase().replace("https://",""))+'</small></div><button class="btn ghost small" id="modeBtn">Settings</button>';
   $("#modeBtn").onclick=openSettings;
 }
 function renderRooms(){
@@ -420,7 +421,7 @@ function openJoin(prefillId){
     me().name=myName;save();
     let r=S.rooms[id];
     if(dbBase()){try{r=await pullRoom(id)||r}catch(e){}}
-    if(!r)return toast(dbBase()?"Room not found online — check the ID":"Room not on this phone. Connect Firebase in Settings, or open the invite link on the admin phone first.");
+    if(!r)return toast("Room not found online — check the ID");
     const key=await verifyCode(r,code);
     if(!key)return toast("Wrong security code");
     if(r.locked&&r.adminId!==me().id)return toast("Room is locked by admin");
@@ -595,8 +596,8 @@ function openInvite(){
   openSheet('<h2>Invite to '+esc(r.name)+'</h2><p class="hint">Send this link, and tell the security code separately (never in the same message). They enter the code, then you approve them in Members.</p>'+
   '<div class="linkbox"><span>'+esc(link)+'</span></div>'+
   '<label class="fl">Room ID</label><div class="linkbox"><span>'+r.id+'</span></div>'+
-  (location.protocol==="file:"?'<div class="warnbox">You opened CloseBond as a local file, so this link only works on this phone. For other phones, host this same file on an https link (e.g. GitHub Pages) and connect Firebase in Settings — then the invite link works everywhere.</div>':"")+
-  (!dbBase()?'<div class="warnbox">Local mode: rooms live only on this phone. Connect Firebase in Settings for real multi-phone chat.</div>':"")+
+  (location.protocol==="file:"?'<div class="warnbox">You opened CloseBond as a local file, so this link only works on this phone. For other phones, host this same file on an https link (e.g. GitHub Pages) — then the invite link works everywhere (CloseBond cloud is already connected).</div>':"")+
+
   '<div class="row"><button class="btn dark" id="copyLinkBtn">'+I.copy+'Copy link</button>'+
   '<button class="btn primary" id="shareLinkBtn">'+I.share+'Share</button></div>'+
   '<div class="row"><button class="btn ghost" onclick="closeSheet()">Close</button></div>');
@@ -710,15 +711,11 @@ function openChatSearch(){
 function openSettings(){
   openSheet('<h2>Settings</h2><p class="hint">Your name, online sync and privacy.</p>'+
   '<label class="fl">Your name</label><input class="in" id="stName" value="'+esc(me().name)+'" placeholder="Display name" maxlength="30">'+
-  '<label class="fl">Firebase database URL</label><input class="in" id="stDb" value="'+esc(S.dbUrl)+'" placeholder="https://your-project-default-rtdb.firebaseio.com">'+
-  '<div class="help"><b>Real multi-phone chat — free setup (2 minutes):</b><ol>'+
-  '<li>Go to <b>console.firebase.google.com</b>, create a project (any name).</li>'+
-  '<li>Build → <b>Realtime Database</b> → Create database → start in <b>test mode</b>.</li>'+
-  '<li>Copy the database URL shown at the top and paste it above, then Save.</li></ol>'+
-  'Then host this CloseBond file on an https link (e.g. GitHub Pages) and send invite links from there — members open the link, enter the code, you approve.</div>'+
+  '<label class="fl">Firebase database URL</label><input class="in" id="stDb" value="'+esc(S.dbUrl||DEFAULT_DB)+'" placeholder="Empty = CloseBond cloud (default)">'+
+  '<div class="help"><b>Connected: CloseBond cloud.</b> Firebase is already set up — real multi-phone chat works out of the box, nothing to paste. Send invite links from the https page; members open the link, enter the code, you approve.<br><br>Changing the URL above points the app at another database. Clearing it and saving returns to the CloseBond cloud default (empty = default).<br><br><b>Important:</b> the database runs in Firebase test mode, and test-mode rules expire after 30 days — around <b>31 Jan 2027</b>. After that, sync stops until the rules are renewed in the Firebase console (Realtime Database → Rules). Messages stay encrypted either way.</div>'+
   '<div class="warnbox">Test-mode rules are open: anyone with the database URL can read the stored data. That is why every message is AES-encrypted with the room code before upload — only ciphertext is stored. Names, room names and times are not encrypted. Never share the security code in the same message as the invite link.</div>'+
   '<div class="warnbox">Screenshot limit: CloseBond blurs when you switch apps and blocks text copy/selection, but no web page can fully block a screenshot of the visible screen.</div>'+
-  '<label class="fl">Test on this phone</label><div class="help">Switch user to try joining/approving on one phone in Local mode.</div>'+
+  '<label class="fl">Test on this phone</label><div class="help">Switch user to try joining/approving on one phone.</div>'+
   '<div class="chips" style="margin-top:10px">'+S.profiles.map(p=>'<button class="chip'+(p.id===S.meId?" sel":"")+'" data-prof="'+p.id+'">'+esc(p.name||"Unnamed")+'</button>').join("")+
   '<button class="chip" id="stNewProf">+ New user</button></div>'+
   '<div class="row"><button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn primary" id="stSave"><span class="prog"></span>Save</button></div>');
@@ -730,12 +727,10 @@ function openSettings(){
     let url=$("#stDb").value.trim().replace(/\/+$/,"");
     if(url&&!/^https:\/\/.+firebaseio\.com$/.test(url)&&!/^https:\/\/.+firebasedatabase\.app$/.test(url))
       return toast("That does not look like a Firebase database URL");
-    const wasOff=!dbBase();S.dbUrl=url;save();
-    if(url){
-      try{await fbGet("/closebond/ping");}catch(e){toast("Could not reach database — check URL and test-mode rules");return}
-      for(const r of Object.values(S.rooms))await pushRoom(r);
-      toast("Online sync connected");
-    }else toast("Saved — Local mode");
+    S.dbUrl=url;save(); /* empty = DEFAULT_DB (CloseBond cloud) */
+    try{await fbGet("/closebond/ping");}catch(e){toast("Could not reach database — check URL and test-mode rules (test mode expires ~31 Jan 2027)");return}
+    for(const r of Object.values(S.rooms))await pushRoom(r);
+    toast(url?"Online sync connected":"Connected: CloseBond cloud (default)");
     closeSheet();renderMode();renderRooms();poll();
   });
 }
